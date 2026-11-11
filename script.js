@@ -229,7 +229,12 @@ function updatePlayerList() {
     for (let i = 1; i <= state.playerCount; i++) {
         state.players.push(`Player ${i}`);
     }
-    
+
+    // Keep the current player in range when the player count shrinks
+    if (state.currentPlayer >= state.playerCount) {
+        state.currentPlayer = 0;
+    }
+
     renderPlayerList();
     updatePlayerIndicator();
 }
@@ -292,9 +297,7 @@ function toggleMultiplayer() {
 // STATISTICS
 // ========================================
 
-function updateStatistics(results, sum, playerName) {
-    const key = playerName || 'global';
-    
+function recordRoll(key, results, sum) {
     // Dice statistics
     if (!state.statistics.dice[key]) {
         state.statistics.dice[key] = {};
@@ -305,7 +308,7 @@ function updateStatistics(results, sum, playerName) {
         }
         state.statistics.dice[key][value]++;
     });
-    
+
     // Total statistics
     if (!state.statistics.totals[key]) {
         state.statistics.totals[key] = {};
@@ -314,6 +317,16 @@ function updateStatistics(results, sum, playerName) {
         state.statistics.totals[key][sum] = 0;
     }
     state.statistics.totals[key][sum]++;
+}
+
+function updateStatistics(results, sum, playerName) {
+    // Every roll counts toward the overall bucket
+    recordRoll('global', results, sum);
+
+    // Multiplayer rolls are also recorded under the player
+    if (playerName) {
+        recordRoll(playerName, results, sum);
+    }
 }
 
 function showStatistics() {
@@ -325,7 +338,7 @@ function showStatistics() {
 function updateStatsPlayerSelector() {
     if (state.multiplayerEnabled) {
         elements.playerStatsSelector.classList.remove('hidden');
-        elements.statsPlayerSelect.innerHTML = '<option value="global">All Players</option>';
+        elements.statsPlayerSelect.innerHTML = '<option value="global">All Rolls</option>';
         state.players.forEach((player, index) => {
             const option = document.createElement('option');
             option.value = player;
