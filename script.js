@@ -76,22 +76,84 @@ function init() {
 // THEME MANAGEMENT
 // ========================================
 
+const THEME_KEY = 'dicerTheme';
+const THEME_COLORS = { light: '#6366f1', dark: '#1c1c1e' };
+
 function loadTheme() {
-    const savedTheme = localStorage.getItem('dicerTheme') || 'light';
-    state.theme = savedTheme;
-    applyTheme(savedTheme);
+    const savedTheme = storageGet(THEME_KEY);
+    const hasSaved = savedTheme === 'light' || savedTheme === 'dark';
+    const systemQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+    state.theme = hasSaved ? savedTheme : (systemQuery && systemQuery.matches ? 'dark' : 'light');
+    applyTheme(state.theme);
+
+    // Follow live system changes until the user picks a theme manually
+    if (systemQuery) {
+        const onSystemChange = (e) => {
+            const saved = storageGet(THEME_KEY);
+            if (saved === 'light' || saved === 'dark') return;
+            state.theme = e.matches ? 'dark' : 'light';
+            applyTheme(state.theme);
+        };
+        if (systemQuery.addEventListener) {
+            systemQuery.addEventListener('change', onSystemChange);
+        } else if (systemQuery.addListener) {
+            systemQuery.addListener(onSystemChange);
+        }
+    }
 }
 
 function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
     const icon = elements.themeToggle.querySelector('.theme-icon');
     icon.textContent = theme === 'dark' ? '☀️' : '🌙';
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', THEME_COLORS[theme]);
 }
 
 function toggleTheme() {
     state.theme = state.theme === 'light' ? 'dark' : 'light';
     applyTheme(state.theme);
-    localStorage.setItem('dicerTheme', state.theme);
+    storageSet(THEME_KEY, state.theme);
+}
+
+// ========================================
+// SAFE STORAGE
+// ========================================
+
+function storageGet(key) {
+    try {
+        return localStorage.getItem(key);
+    } catch (e) {
+        return null;
+    }
+}
+
+function storageSet(key, value) {
+    try {
+        localStorage.setItem(key, value);
+        return true;
+    } catch (e) {
+        return false;
+    }
+}
+
+function storageGetJSON(key, fallback = null) {
+    const raw = storageGet(key);
+    if (raw === null) return fallback;
+    try {
+        return JSON.parse(raw);
+    } catch (e) {
+        return fallback;
+    }
+}
+
+function storageSetJSON(key, value) {
+    try {
+        return storageSet(key, JSON.stringify(value));
+    } catch (e) {
+        return false;
+    }
 }
 
 // ========================================
@@ -101,30 +163,49 @@ function toggleTheme() {
 let audioContext;
 
 function initAudio() {
-    if (!audioContext) {
-        audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    try {
+        if (!audioContext) {
+            const Ctx = window.AudioContext || window.webkitAudioContext;
+            if (!Ctx) return;
+            audioContext = new Ctx();
+        }
+        if (audioContext.state === 'suspended') {
+            const p = audioContext.resume();
+            if (p && p.catch) p.catch(() => {});
+        }
+    } catch (e) {
+        audioContext = null;
     }
 }
 
 function playDiceSound() {
     if (!audioContext) return;
-    
-    const now = audioContext.currentTime;
-    const oscillator = audioContext.createOscillator();
-    const gainNode = audioContext.createGain();
-    
-    oscillator.connect(gainNode);
-    gainNode.connect(audioContext.destination);
-    
-    oscillator.type = 'square';
-    oscillator.frequency.setValueAtTime(100, now);
-    oscillator.frequency.exponentialRampToValueAtTime(50, now + 0.1);
-    
-    gainNode.gain.setValueAtTime(0.2, now);
-    gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
-    
-    oscillator.start(now);
-    oscillator.stop(now + 0.12);
+
+    try {
+        if (audioContext.state === 'suspended') {
+            const p = audioContext.resume();
+            if (p && p.catch) p.catch(() => {});
+        }
+
+        const now = audioContext.currentTime;
+        const oscillator = audioContext.createOscillator();
+        const gainNode = audioContext.createGain();
+
+        oscillator.connect(gainNode);
+        gainNode.connect(audioContext.destination);
+
+        oscillator.type = 'square';
+        oscillator.frequency.setValueAtTime(100, now);
+        oscillator.frequency.exponentialRampToValueAtTime(50, now + 0.1);
+
+        gainNode.gain.setValueAtTime(0.2, now);
+        gainNode.gain.exponentialRampToValueAtTime(0.01, now + 0.12);
+
+        oscillator.start(now);
+        oscillator.stop(now + 0.12);
+    } catch (e) {
+        // Sound is optional; never break rolling
+    }
 }
 
 // ========================================

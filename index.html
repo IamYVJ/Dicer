@@ -7,7 +7,18 @@
     <meta name="theme-color" content="#6366f1">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="color-scheme" content="light dark">
     <title>Dicer - Smart Dice Roller</title>
+    <script>
+        (function () {
+            var theme = null;
+            try { theme = localStorage.getItem('dicerTheme'); } catch (e) {}
+            if (theme !== 'light' && theme !== 'dark') {
+                try { theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'; } catch (e) { theme = 'light'; }
+            }
+            document.documentElement.setAttribute('data-theme', theme);
+        })();
+    </script>
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
