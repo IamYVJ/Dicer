@@ -355,6 +355,24 @@ function playDiceSound() {
 }
 
 // ========================================
+// RANDOMNESS
+// ========================================
+
+// Unbiased random integer in [0, max) using rejection sampling
+function randomInt(max) {
+    if (!window.crypto?.getRandomValues) {
+        return Math.floor(Math.random() * max);
+    }
+    const range = 2 ** 32;
+    const limit = range - (range % max);
+    const buffer = new Uint32Array(1);
+    do {
+        window.crypto.getRandomValues(buffer);
+    } while (buffer[0] >= limit);
+    return buffer[0] % max;
+}
+
+// ========================================
 // BALANCED RNG - DECK SYSTEM
 // ========================================
 
@@ -376,7 +394,7 @@ function createShuffledDeck() {
 
 function shuffleDeck(deck) {
     for (let i = deck.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
+        const j = randomInt(i + 1);
         [deck[i], deck[j]] = [deck[j], deck[i]];
     }
 }
@@ -400,7 +418,7 @@ function rollDice() {
         if (state.rngMode === 'balanced') {
             value = drawFromDeck(i);
         } else {
-            value = Math.floor(Math.random() * state.diceType) + 1;
+            value = randomInt(state.diceType) + 1;
         }
         results.push(value);
     }
@@ -666,7 +684,7 @@ function renderStatistics() {
 
     const data = stats ? (stats[statsType][player] || {}) : {};
     const rolls = stats ? (stats.rolls[player] || 0) : 0;
-    const counts = new Map(Object.entries(data).map(([k, v]) => [parseInt(k), v]));
+    const counts = new Map(Object.entries(data).map(([k, v]) => [parseInt(k), Number(v) || 0]));
 
     if (counts.size === 0) {
         elements.totalRolls.textContent = '0';
@@ -715,9 +733,9 @@ function renderChart(data, statsType) {
     for (let i = 0; i < data.length; i += binSize) {
         const chunk = data.slice(i, i + binSize);
         bars.push({
-            start: chunk[0][0],
-            end: chunk[chunk.length - 1][0],
-            count: chunk.reduce((sum, [, count]) => sum + count, 0)
+            start: Number(chunk[0][0]),
+            end: Number(chunk[chunk.length - 1][0]),
+            count: chunk.reduce((sum, [, count]) => sum + (Number(count) || 0), 0)
         });
     }
 
@@ -888,12 +906,16 @@ function renderHistory() {
         const details = document.createElement('div');
         details.className = 'history-details';
         
-        let text = '';
         if (entry.player) {
-            text += `<span class="history-player">${entry.player}:</span> `;
+            const player = document.createElement('span');
+            player.className = 'history-player';
+            player.textContent = `${entry.player}:`;
+            details.appendChild(player);
+            details.appendChild(document.createTextNode(' '));
         }
-        text += `${entry.setup} [${entry.results.join(', ')}] = ${entry.sum}`;
-        details.innerHTML = text;
+        details.appendChild(document.createTextNode(
+            `${entry.setup} [${entry.results.join(', ')}] = ${entry.sum}`
+        ));
         
         item.appendChild(time);
         item.appendChild(details);
