@@ -425,18 +425,43 @@ function renderChart(data, statsType) {
     const padding = 50;
     const bottomPadding = 60;
     
-    const maxValue = Math.max(...data.map(([, count]) => count));
+    // Group consecutive values into equal-width bins when there are too many bars
+    const maxBars = 50;
+    const binSize = Math.max(1, Math.ceil(data.length / maxBars));
+    const bars = [];
+    for (let i = 0; i < data.length; i += binSize) {
+        const chunk = data.slice(i, i + binSize);
+        bars.push({
+            start: chunk[0][0],
+            end: chunk[chunk.length - 1][0],
+            count: chunk.reduce((sum, [, count]) => sum + count, 0)
+        });
+    }
+
+    const maxValue = Math.max(0, ...bars.map(bar => bar.count));
     const chartHeight = height - padding - bottomPadding;
-    
-    const numBars = data.length;
+
+    // "Nice" integer ticks: step is 1/2/5 x 10^k and at least max/5
+    const targetTicks = 5;
+    let step = 1;
+    const minStep = Math.max(1, maxValue / targetTicks);
+    const magnitude = Math.pow(10, Math.floor(Math.log10(minStep)));
+    for (const mult of [1, 2, 5, 10]) {
+        if (mult * magnitude >= minStep) {
+            step = mult * magnitude;
+            break;
+        }
+    }
+    const axisMax = Math.max(step, Math.ceil(maxValue / step) * step);
+    const numGridLines = Math.round(axisMax / step);
+
+    const numBars = bars.length;
     const availableWidth = width - 2 * padding;
-    const barSpacing = numBars > 10 ? 4 : 8;
-    const barWidth = Math.max(20, (availableWidth - (numBars - 1) * barSpacing) / numBars);
-    
-    const yScale = (val) => {
-        if (maxValue === 0) return chartHeight;
-        return chartHeight - ((val / maxValue) * chartHeight);
-    };
+    const barSpacing = numBars > 40 ? 1 : (numBars > 20 ? 2 : (numBars > 10 ? 4 : 8));
+    const barWidth = Math.max(1, (availableWidth - (numBars - 1) * barSpacing) / numBars);
+    const labelEvery = Math.max(1, Math.ceil(30 / (barWidth + barSpacing)));
+
+    const yScale = (val) => chartHeight - ((val / axisMax) * chartHeight);
     
     let svg = `<svg class="chart-svg" viewBox="0 0 ${width} ${height}" xmlns="http://www.w3.org/2000/svg">`;
     
@@ -449,7 +474,6 @@ function renderChart(data, statsType) {
     </defs>`;
     
     // Grid lines
-    const numGridLines = 5;
     for (let i = 0; i <= numGridLines; i++) {
         const y = padding + (i * chartHeight / numGridLines);
         svg += `<line class="chart-grid" x1="${padding}" y1="${y}" x2="${width - padding}" y2="${y}"/>`;
@@ -461,7 +485,7 @@ function renderChart(data, statsType) {
     
     // Y-axis labels
     for (let i = 0; i <= numGridLines; i++) {
-        const val = Math.round((maxValue / numGridLines) * (numGridLines - i));
+        const val = step * (numGridLines - i);
         const y = padding + (i * chartHeight / numGridLines);
         svg += `<text class="chart-label" x="${padding - 10}" y="${y + 5}" text-anchor="end">${val}</text>`;
     }
@@ -470,22 +494,26 @@ function renderChart(data, statsType) {
     const startX = padding + (availableWidth - totalBarsWidth) / 2;
     
     // Draw bars
-    data.forEach(([val, count], index) => {
+    bars.forEach(({ start, end, count }, index) => {
         const x = startX + (index * (barWidth + barSpacing));
         const barHeight = chartHeight - yScale(count);
         const y = padding + yScale(count);
-        
+        const rangeText = start === end ? `${start}` : `${start}–${end}`;
+        const rx = Math.max(0, Math.min(6, barWidth / 2, barHeight / 2));
+
         // Main bar
-        svg += `<rect class="chart-bar" 
-            x="${x}" 
-            y="${y}" 
-            width="${barWidth}" 
-            height="${barHeight}" 
-            rx="6" 
-            fill="url(#barGradient)"/>`;
-        
-        // Value label
-        if (barHeight > 25) {
+        svg += `<rect class="chart-bar"
+            x="${x}"
+            y="${y}"
+            width="${barWidth}"
+            height="${barHeight}"
+            rx="${rx}"
+            fill="url(#barGradient)"><title>${rangeText}: ${count} ${count === 1 ? 'roll' : 'rolls'}</title></rect>`;
+
+        // Value label (only when the bar is wide enough)
+        if (barWidth < 16) {
+            // Rely on the tooltip
+        } else if (barHeight > 25) {
             svg += `<text class="bar-value-label" 
                 x="${x + barWidth / 2}" 
                 y="${y + 18}" 
@@ -504,10 +532,13 @@ function renderChart(data, statsType) {
         }
         
         // X-axis label
-        svg += `<text class="chart-label" 
-            x="${x + barWidth / 2}" 
-            y="${height - bottomPadding + 20}" 
-            text-anchor="middle">${val}</text>`;
+        if (index % labelEvery === 0) {
+            const label = (start !== end && barWidth * labelEvery >= 60) ? rangeText : start;
+            svg += `<text class="chart-label"
+                x="${x + barWidth / 2}"
+                y="${height - bottomPadding + 20}"
+                text-anchor="middle">${label}</text>`;
+        }
     });
     
     // Axis titles
