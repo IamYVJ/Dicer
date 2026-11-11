@@ -17,7 +17,7 @@ const state = {
         dice: {},
         totals: {}
     },
-    balancedDeck: []
+    balancedDecks: []
 };
 
 // ========================================
@@ -131,25 +131,33 @@ function playDiceSound() {
 // ========================================
 
 function initBalancedDeck() {
-    state.balancedDeck = [];
+    state.balancedDecks = [];
+    for (let i = 0; i < state.diceCount; i++) {
+        state.balancedDecks.push(createShuffledDeck());
+    }
+}
+
+function createShuffledDeck() {
+    const deck = [];
     for (let i = 1; i <= state.diceType; i++) {
-        state.balancedDeck.push(i);
+        deck.push(i);
     }
-    shuffleDeck();
+    shuffleDeck(deck);
+    return deck;
 }
 
-function shuffleDeck() {
-    for (let i = state.balancedDeck.length - 1; i > 0; i--) {
+function shuffleDeck(deck) {
+    for (let i = deck.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
-        [state.balancedDeck[i], state.balancedDeck[j]] = [state.balancedDeck[j], state.balancedDeck[i]];
+        [deck[i], deck[j]] = [deck[j], deck[i]];
     }
 }
 
-function drawFromDeck() {
-    if (state.balancedDeck.length === 0) {
-        initBalancedDeck();
+function drawFromDeck(dieIndex) {
+    if (state.balancedDecks[dieIndex].length === 0) {
+        state.balancedDecks[dieIndex] = createShuffledDeck();
     }
-    return state.balancedDeck.pop();
+    return state.balancedDecks[dieIndex].pop();
 }
 
 // ========================================
@@ -162,7 +170,7 @@ function rollDice() {
     for (let i = 0; i < state.diceCount; i++) {
         let value;
         if (state.rngMode === 'balanced') {
-            value = drawFromDeck();
+            value = drawFromDeck(i);
         } else {
             value = Math.floor(Math.random() * state.diceType) + 1;
         }
@@ -547,6 +555,9 @@ function setupEventListeners() {
     elements.diceCount.addEventListener('input', () => {
         state.diceCount = parseInt(elements.diceCount.value);
         elements.diceCountValue.textContent = state.diceCount;
+        if (state.rngMode === 'balanced') {
+            initBalancedDeck();
+        }
     });
     
     elements.diceType.addEventListener('change', () => {
@@ -577,10 +588,13 @@ function setupEventListeners() {
     });
     
     elements.balancedMode.addEventListener('click', () => {
+        const wasBalanced = state.rngMode === 'balanced';
         state.rngMode = 'balanced';
         elements.balancedMode.classList.add('active');
         elements.randomMode.classList.remove('active');
-        initBalancedDeck();
+        if (!wasBalanced) {
+            initBalancedDeck();
+        }
     });
     
     // Roll button
