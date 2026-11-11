@@ -152,13 +152,19 @@
                         <button id="totalStatsBtn" class="stats-toggle-btn">Total Statistics</button>
                     </div>
 
+                    <div class="player-stats-selector">
+                        <label for="statsSetupSelect">Dice setup:</label>
+                        <select id="statsSetupSelect"></select>
+                    </div>
+
                     <div id="playerStatsSelector" class="player-stats-selector hidden">
                         <label for="statsPlayerSelect">Player:</label>
                         <select id="statsPlayerSelect"></select>
                     </div>
 
                     <div class="stats-summary">
-                        <p><strong>Total Rolls:</strong> <span id="totalRolls">0</span></p>
+                        <p><strong>Rolls:</strong> <span id="totalRolls">0</span></p>
+                        <p id="diceRolledRow"><strong>Dice rolled:</strong> <span id="diceRolled">0</span></p>
                         <p><strong>Average:</strong> <span id="avgRoll">--</span></p>
                     </div>
 

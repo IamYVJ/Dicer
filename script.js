@@ -13,10 +13,7 @@ const state = {
     currentPlayer: 0,
     players: [],
     history: [],
-    statistics: {
-        dice: {},
-        totals: {}
-    },
+    statistics: {},
     balancedDecks: []
 };
 
@@ -54,6 +51,9 @@ const elements = {
     totalStatsBtn: document.getElementById('totalStatsBtn'),
     playerStatsSelector: document.getElementById('playerStatsSelector'),
     statsPlayerSelect: document.getElementById('statsPlayerSelect'),
+    statsSetupSelect: document.getElementById('statsSetupSelect'),
+    diceRolledRow: document.getElementById('diceRolledRow'),
+    diceRolled: document.getElementById('diceRolled'),
     totalRolls: document.getElementById('totalRolls'),
     avgRoll: document.getElementById('avgRoll'),
     statsChart: document.getElementById('statsChart'),
@@ -189,8 +189,9 @@ function handleRoll() {
     
     const playerName = state.multiplayerEnabled ? state.players[state.currentPlayer] : null;
     
-    updateStatistics(results, sum, playerName);
-    addToHistory(results, sum, playerName);
+    const setup = getSetup();
+    updateStatistics(setup, results, sum, playerName);
+    addToHistory(setup, results, sum, playerName);
     displayResults(results, sum);
     
     if (state.multiplayerEnabled) {
@@ -297,42 +298,64 @@ function toggleMultiplayer() {
 // STATISTICS
 // ========================================
 
-function recordRoll(key, results, sum) {
+function getSetup() {
+    return `${state.diceCount}d${state.diceType}`;
+}
+
+function recordRoll(setup, key, results, sum) {
+    if (!state.statistics[setup]) {
+        state.statistics[setup] = { dice: {}, totals: {}, rolls: {} };
+    }
+    const stats = state.statistics[setup];
+
     // Dice statistics
-    if (!state.statistics.dice[key]) {
-        state.statistics.dice[key] = {};
+    if (!stats.dice[key]) {
+        stats.dice[key] = {};
     }
     results.forEach(value => {
-        if (!state.statistics.dice[key][value]) {
-            state.statistics.dice[key][value] = 0;
-        }
-        state.statistics.dice[key][value]++;
+        stats.dice[key][value] = (stats.dice[key][value] || 0) + 1;
     });
 
     // Total statistics
-    if (!state.statistics.totals[key]) {
-        state.statistics.totals[key] = {};
+    if (!stats.totals[key]) {
+        stats.totals[key] = {};
     }
-    if (!state.statistics.totals[key][sum]) {
-        state.statistics.totals[key][sum] = 0;
-    }
-    state.statistics.totals[key][sum]++;
+    stats.totals[key][sum] = (stats.totals[key][sum] || 0) + 1;
+
+    // Roll count
+    stats.rolls[key] = (stats.rolls[key] || 0) + 1;
 }
 
-function updateStatistics(results, sum, playerName) {
+function updateStatistics(setup, results, sum, playerName) {
     // Every roll counts toward the overall bucket
-    recordRoll('global', results, sum);
+    recordRoll(setup, 'global', results, sum);
 
     // Multiplayer rolls are also recorded under the player
     if (playerName) {
-        recordRoll(playerName, results, sum);
+        recordRoll(setup, playerName, results, sum);
     }
 }
 
 function showStatistics() {
+    updateStatsSetupSelector();
     updateStatsPlayerSelector();
     renderStatistics();
     elements.statsModal.classList.remove('hidden');
+}
+
+function updateStatsSetupSelector() {
+    const setups = Object.keys(state.statistics);
+    const current = getSetup();
+    const selected = setups.includes(current) ? current : (setups[0] || '');
+
+    elements.statsSetupSelect.innerHTML = '';
+    setups.forEach(setup => {
+        const option = document.createElement('option');
+        option.value = setup;
+        option.textContent = setup;
+        elements.statsSetupSelect.appendChild(option);
+    });
+    elements.statsSetupSelect.value = selected;
 }
 
 function updateStatsPlayerSelector() {
@@ -353,24 +376,46 @@ function updateStatsPlayerSelector() {
 function renderStatistics() {
     const statsType = elements.diceStatsBtn.classList.contains('active') ? 'dice' : 'totals';
     const player = state.multiplayerEnabled ? elements.statsPlayerSelect.value : 'global';
-    
-    const data = state.statistics[statsType][player] || {};
-    const entries = Object.entries(data).map(([k, v]) => [parseInt(k), v]).sort((a, b) => a[0] - b[0]);
-    
-    if (entries.length === 0) {
+    const setup = elements.statsSetupSelect.value;
+    const stats = state.statistics[setup];
+
+    elements.diceRolledRow.classList.toggle('hidden', statsType !== 'dice');
+
+    const data = stats ? (stats[statsType][player] || {}) : {};
+    const rolls = stats ? (stats.rolls[player] || 0) : 0;
+    const counts = new Map(Object.entries(data).map(([k, v]) => [parseInt(k), v]));
+
+    if (counts.size === 0) {
         elements.totalRolls.textContent = '0';
+        elements.diceRolled.textContent = '0';
         elements.avgRoll.textContent = '--';
         elements.statsChart.innerHTML = '<p style="text-align: center; color: var(--text-secondary); padding: 40px;">No data available. Start rolling!</p>';
         return;
     }
-    
-    const totalRolls = entries.reduce((sum, [, count]) => sum + count, 0);
+
+    // Fill in zero-count entries so gaps are visible
+    let low, high;
+    if (statsType === 'dice') {
+        low = 1;
+        high = parseInt(setup.split('d')[1]);
+    } else {
+        const sums = [...counts.keys()];
+        low = Math.min(...sums);
+        high = Math.max(...sums);
+    }
+    const entries = [];
+    for (let v = low; v <= high; v++) {
+        entries.push([v, counts.get(v) || 0]);
+    }
+
+    const itemCount = entries.reduce((sum, [, count]) => sum + count, 0);
     const weightedSum = entries.reduce((sum, [val, count]) => sum + (val * count), 0);
-    const average = (weightedSum / totalRolls).toFixed(2);
-    
-    elements.totalRolls.textContent = totalRolls;
+    const average = (weightedSum / itemCount).toFixed(2);
+
+    elements.totalRolls.textContent = rolls;
+    elements.diceRolled.textContent = itemCount;
     elements.avgRoll.textContent = average;
-    
+
     renderChart(entries, statsType);
 }
 
@@ -490,8 +535,9 @@ function renderChart(data, statsType) {
 // HISTORY
 // ========================================
 
-function addToHistory(results, sum, playerName) {
+function addToHistory(setup, results, sum, playerName) {
     const entry = {
+        setup,
         results,
         sum,
         player: playerName,
@@ -532,7 +578,7 @@ function renderHistory() {
         if (entry.player) {
             text += `<span class="history-player">${entry.player}:</span> `;
         }
-        text += `[${entry.results.join(', ')}] = ${entry.sum}`;
+        text += `${entry.setup} [${entry.results.join(', ')}] = ${entry.sum}`;
         details.innerHTML = text;
         
         item.appendChild(time);
@@ -548,7 +594,7 @@ function renderHistory() {
 function resetSession() {
     if (confirm('Reset all statistics and history? This cannot be undone.')) {
         state.history = [];
-        state.statistics = { dice: {}, totals: {} };
+        state.statistics = {};
         initBalancedDeck();
         elements.totalDisplay.querySelector('.result-number').textContent = '--';
         elements.individualDisplay.innerHTML = '';
@@ -644,6 +690,7 @@ function setupEventListeners() {
         renderStatistics();
     });
     
+    elements.statsSetupSelect.addEventListener('change', renderStatistics);
     elements.statsPlayerSelect.addEventListener('change', renderStatistics);
     
     // History modal
