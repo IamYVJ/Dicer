@@ -4,7 +4,7 @@ A lightweight, elegant, and feature-rich dice rolling application built with van
 
 ![Dicer Banner](https://img.shields.io/badge/Version-1.0.0-blue) 
 ![License](https://img.shields.io/badge/License-MIT-green) 
-![Size](https://img.shields.io/badge/Size-47kb-orange)
+![Size](https://img.shields.io/badge/Size-69KB-orange)
 
 ---
 
@@ -17,38 +17,55 @@ A lightweight, elegant, and feature-rich dice rolling application built with van
 - **Instant Results**: Lightning-fast calculations with smooth animations
 
 ### 🎲 Advanced RNG Modes
-- **Random Mode**: Standard pseudorandom number generation using `Math.random()`
-- **Balanced Mode**: Deck/bag-based system ensuring perfect uniform distribution over time
-  - Uses Fisher-Yates shuffle algorithm
-  - Guarantees every outcome appears before reshuffling
+- **Random Mode**: Unbiased random numbers using `crypto.getRandomValues` with rejection sampling (falls back to `Math.random()` if unavailable)
+- **Balanced Mode**: Deck-based system where each die has its own shuffled deck of faces
+  - Uses Fisher-Yates shuffle (driven by the same random source)
+  - Each die shows every face once per cycle before its deck is reshuffled
+  - Dice are independent of each other, so totals are not evened out across dice
 
 ### 👥 Multiplayer Support
 - **2-8 Players**: Turn-based rolling system
 - **Player Tracking**: Visual indicator showing current player
-- **Individual Statistics**: Track performance per player
+- **Individual Statistics**: Track performance per player, alongside an "All Rolls" view
 - **Manual Selection**: Jump to any player's turn
 
 ### 📊 Statistics & Analytics
 - **Dice Statistics**: Frequency distribution of individual die values
 - **Total Statistics**: Distribution of sum totals across rolls
+- **Grouped by Setup**: Stats are kept separately for each dice setup (e.g. 2d6, 1d20) with a setup picker
+- **Rolls vs Dice Rolled**: Separate counts for rolls made and individual dice rolled
 - **Visual Bar Charts**: Clean, gradient-filled SVG charts with X/Y axes
-- **Per-Player Stats**: Filter statistics by player in multiplayer mode
+- **Zero-Count Bars**: Values that never came up are shown as empty bars so gaps are visible
+- **Dense Data Binning**: Charts with many values group them into bins, with hover tooltips for exact counts
 - **Real-time Averages**: Automatic calculation of mean values
 
 ### 📜 History Tracking
 - **50-Roll History**: Stores last 50 rolls with timestamps
+- **Setup Shown**: Each entry shows the dice setup (e.g. 2d6)
 - **Player Attribution**: Shows which player made each roll
 - **Detailed View**: See individual dice values and totals
 
 ### 🎨 Theme Support
 - **Light Mode**: Clean, bright interface with soft shadows
 - **Dark Mode**: Easy on the eyes with high contrast
-- **Persistent Storage**: Theme preference saved locally
+- **System Theme**: Follows your system light/dark setting until you toggle it manually
+- **Persistent Storage**: Manual theme choice saved locally
 - **Instant Toggle**: One-click theme switching
 
 ### 🔊 Audio Feedback
 - **Synthesized Sound**: Web Audio API for dice roll sound effects
 - **No External Files**: Pure JavaScript audio synthesis
+- **Mute Toggle**: Speaker button next to the theme toggle; the choice is saved
+
+### 💾 Persistence & Installability
+- **Saved Across Reloads**: Settings, history and statistics are stored in `localStorage`
+- **Installable**: Web app manifest and icons let you add Dicer to your home screen or install it as an app
+
+### ♿ Accessibility & Shortcuts
+- **Space to Roll**: Press Space to roll (when no dialog is open and focus is not on a control)
+- **Keyboard-Accessible Dialogs**: Escape closes dialogs, focus is trapped inside and restored on close
+- **Screen Reader Announcements**: Each roll is announced via a live region
+- **Zoom & Motion**: Pinch-zoom is allowed, and animations respect reduced-motion settings
 
 ---
 
@@ -62,12 +79,13 @@ Find the live version at [https://iamyvj.github.io/Dicer/](https://iamyvj.github
 
 ### Basic Rolling
 1. Open the application in your browser
-2. Click the large **"Roll Dice"** button in the center
+2. Click the large **"Roll Dice"** button in the center, or press **Space**
 3. View your result displayed as a large number (total) or individual dice
 
 ### Accessing Configuration
 1. **Scroll down** below the roll button to reveal the configuration panel
-2. All settings are organized into collapsible sections
+2. Settings are grouped into panels: Dice Setup, Modes, Multiplayer and Actions
+3. Everything you change is saved and restored on your next visit
 
 ### Dice Configuration
 - **Number of Dice**: Use the slider to select 1-12 dice
@@ -80,8 +98,8 @@ Find the live version at [https://iamyvj.github.io/Dicer/](https://iamyvj.github
   - **Total**: Shows sum of all dice as one large number
   - **Individual**: Shows each die result separately in a grid
 - **RNG Mode**:
-  - **Random**: Standard random generation
-  - **Balanced**: Ensures uniform distribution using deck system
+  - **Random**: Unbiased random generation (crypto RNG with rejection sampling)
+  - **Balanced**: Each die draws from its own shuffled deck, showing every face once per cycle
 
 ### Multiplayer Setup
 1. Check **"Enable Multiplayer"** in the Multiplayer panel
@@ -100,10 +118,13 @@ Find the live version at [https://iamyvj.github.io/Dicer/](https://iamyvj.github
    - X-axis: Values rolled
    - Y-axis: Number of occurrences
    - Value labels on each bar
-4. Check summary showing:
-   - Total number of rolls
+4. Pick a **Dice setup** (e.g. 2d6) from the dropdown; stats are kept per setup
+5. Check summary showing:
+   - Rolls (number of rolls made)
+   - Dice rolled (shown for Dice Statistics)
    - Average value
-5. In multiplayer: Select specific player from dropdown to view their stats
+6. In multiplayer: choose **All Rolls** or a specific player from the dropdown
+7. Charts with many values group them into bins; hover a bar for its exact count
 
 ### Roll History
 1. Click **📜 History** button
@@ -111,19 +132,26 @@ Find the live version at [https://iamyvj.github.io/Dicer/](https://iamyvj.github
 3. Each entry shows:
    - Timestamp
    - Player name (if multiplayer)
+   - Dice setup (e.g. 2d6)
    - Individual dice values
    - Total sum
 
 ### Theme Switching
 1. Click sun/moon icon in top-right corner
 2. Theme toggles between light and dark
-3. Preference is saved automatically
+3. Until you toggle it, the theme follows your system setting
+4. Your manual choice is saved automatically
+
+### Sound
+1. Click the speaker icon next to the theme toggle to mute or unmute
+2. The choice is saved automatically
 
 ### Reset Session
 1. Click **🔄 Reset** button
-2. Confirm the action
-3. Clears all statistics and history
-4. Dice configuration is preserved
+2. Click it again within 4 seconds to confirm (it reads "Click again to reset")
+3. A "Session reset" message appears
+4. Clears history, statistics and the current result
+5. Settings are preserved
 
 ---
 
@@ -135,10 +163,8 @@ Find the live version at [https://iamyvj.github.io/Dicer/](https://iamyvj.github
 - **Vanilla JavaScript (ES6+)**: No frameworks or libraries
 
 ### Performance
-- **Total Size**: 47.3kb (uncompressed)
-- **Load Time**: <200ms
+- **Total Size**: ~69 KB uncompressed (`index.html`, `script.js` and `style.css`, excluding icons)
 - **Animation**: 0.3s simple fade/scale
-- **60fps**: Smooth on all devices
 
 ### Browser Support
 Chrome 90+, Firefox 88+, Safari 14+, Edge 90+, Mobile browsers
@@ -150,10 +176,12 @@ Chrome 90+, Firefox 88+, Safari 14+, Edge 90+, Mobile browsers
 - **TV/4K**: 2560px+
 
 ### Key Features
-- **Balanced RNG**: Fisher-Yates shuffle for uniform distribution
+- **Balanced RNG**: Per-die Fisher-Yates shuffled decks
+- **Random RNG**: `crypto.getRandomValues` with rejection sampling, `Math.random()` fallback
 - **Dynamic SVG Charts**: Generated client-side, no libraries
 - **Web Audio API**: Synthesized sound effects
-- **LocalStorage**: Persistent theme preferences
+- **LocalStorage**: Persists settings, history, statistics, mute and theme
+- **Web App Manifest**: Installable with app icons
 - **State Management**: Centralized state object
 
 ---
@@ -168,7 +196,7 @@ Chrome 90+, Firefox 88+, Safari 14+, Edge 90+, Mobile browsers
 
 <div align="center">
 
-**© 2026 Dicer. All rights reserved.**
+**© 2026 Yashvardhan Jain. Released under the [MIT License](LICENSE).**
 
 Developed by [Yashvardhan Jain](https://iamyvj.github.io/)
 
