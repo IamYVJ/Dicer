@@ -28,6 +28,11 @@
             <span class="theme-icon" aria-hidden="true">🌙</span>
         </button>
 
+        <!-- Sound Toggle (Fixed Position) -->
+        <button id="soundToggle" class="sound-toggle" aria-pressed="false" aria-label="Mute sound">
+            <span class="theme-icon" aria-hidden="true">🔊</span>
+        </button>
+
         <!-- Main Content Area -->
         <main class="main-content">
             <header class="app-header">
@@ -52,6 +57,7 @@
             <button id="rollBtn" class="roll-btn">
                 <span class="roll-text">Roll Dice</span>
             </button>
+            <p class="roll-hint">Press Space to roll</p>
 
             <!-- Screen reader announcement for each roll -->
             <div id="rollAnnouncer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
@@ -149,6 +155,7 @@
                         <button id="historyBtn" class="action-btn">📜 History</button>
                         <button id="resetBtn" class="action-btn">🔄 Reset</button>
                     </div>
+                    <p id="resetStatus" class="action-status" aria-live="polite"></p>
                 </div>
             </div>
         </section>

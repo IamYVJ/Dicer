@@ -66,7 +66,8 @@ body {
    THEME TOGGLE
    ======================================== */
 
-.theme-toggle {
+.theme-toggle,
+.sound-toggle {
     position: fixed;
     top: 20px;
     right: 20px;
@@ -86,11 +87,17 @@ body {
     touch-action: manipulation;
 }
 
-.theme-toggle:hover {
+.sound-toggle {
+    right: 80px;
+}
+
+.theme-toggle:hover,
+.sound-toggle:hover {
     transform: scale(1.1);
 }
 
-.theme-toggle:active {
+.theme-toggle:active,
+.sound-toggle:active {
     transform: scale(0.95);
 }
 
@@ -220,6 +227,19 @@ body {
 
 .roll-btn:active {
     transform: translateY(0);
+}
+
+/* Keyboard shortcut hint */
+.roll-hint {
+    margin-top: 12px;
+    font-size: 0.875rem;
+    color: var(--text-tertiary);
+}
+
+@media (hover: none), (pointer: coarse) {
+    .roll-hint {
+        display: none;
+    }
 }
 
 /* Scroll Indicator */
@@ -525,6 +545,20 @@ a:focus-visible {
 
 .action-btn:active {
     transform: scale(0.98);
+}
+
+.action-btn.confirming,
+.action-btn.confirming:hover {
+    border-color: var(--danger);
+    color: var(--danger);
+}
+
+.action-status {
+    min-height: 1.25rem;
+    margin-top: 12px;
+    font-size: 0.875rem;
+    color: var(--text-secondary);
+    text-align: center;
 }
 
 /* ========================================

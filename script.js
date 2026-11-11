@@ -15,7 +15,8 @@ const state = {
     history: [],
     statistics: {},
     balancedDecks: [],
-    lastRoll: null
+    lastRoll: null,
+    muted: false
 };
 
 // ========================================
@@ -24,6 +25,8 @@ const state = {
 
 const elements = {
     themeToggle: document.getElementById('themeToggle'),
+    soundToggle: document.getElementById('soundToggle'),
+    resetStatus: document.getElementById('resetStatus'),
     diceCount: document.getElementById('diceCount'),
     diceCountValue: document.getElementById('diceCountValue'),
     diceType: document.getElementById('diceType'),
@@ -68,8 +71,12 @@ const elements = {
 
 function init() {
     loadTheme();
+    loadData();
+    syncControls();
     initBalancedDeck();
     updatePlayerList();
+    refreshDisplay();
+    updateSoundToggle();
     setupEventListeners();
 }
 
@@ -159,6 +166,130 @@ function storageSetJSON(key, value) {
 }
 
 // ========================================
+// PERSISTENCE
+// ========================================
+
+const DATA_KEY = 'dicerData';
+const DATA_VERSION = 1;
+const MAX_HISTORY = 50;
+
+function saveData() {
+    storageSetJSON(DATA_KEY, {
+        version: DATA_VERSION,
+        settings: {
+            diceCount: state.diceCount,
+            diceType: state.diceType,
+            rngMode: state.rngMode,
+            displayMode: state.displayMode,
+            multiplayerEnabled: state.multiplayerEnabled,
+            playerCount: state.playerCount,
+            currentPlayer: state.currentPlayer,
+            muted: state.muted
+        },
+        history: state.history,
+        statistics: state.statistics
+    });
+}
+
+function isPlainObject(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isCount(value) {
+    return Number.isInteger(value) && value >= 0;
+}
+
+function isValidSetup(setup) {
+    const match = /^(\d+)d(\d+)$/.exec(setup);
+    return !!match && parseInt(match[1]) >= 1 && parseInt(match[1]) <= 12 && getDiceTypes().includes(parseInt(match[2]));
+}
+
+function getDiceTypes() {
+    return Array.from(elements.diceType.options).map(option => parseInt(option.value));
+}
+
+function isValidSettings(s) {
+    return isPlainObject(s)
+        && Number.isInteger(s.diceCount) && s.diceCount >= 1 && s.diceCount <= 12
+        && getDiceTypes().includes(s.diceType)
+        && (s.rngMode === 'random' || s.rngMode === 'balanced')
+        && (s.displayMode === 'total' || s.displayMode === 'individual')
+        && typeof s.multiplayerEnabled === 'boolean'
+        && Number.isInteger(s.playerCount) && s.playerCount >= 2 && s.playerCount <= 8
+        && Number.isInteger(s.currentPlayer) && s.currentPlayer >= 0 && s.currentPlayer < s.playerCount
+        && typeof s.muted === 'boolean';
+}
+
+function isValidHistory(history) {
+    return Array.isArray(history)
+        && history.length <= MAX_HISTORY
+        && history.every(entry => isPlainObject(entry)
+            && isValidSetup(entry.setup)
+            && Array.isArray(entry.results)
+            && entry.results.every(Number.isInteger)
+            && Number.isInteger(entry.sum)
+            && (entry.player === null || typeof entry.player === 'string')
+            && typeof entry.timestamp === 'string');
+}
+
+function isValidCountMap(map) {
+    return isPlainObject(map) && Object.values(map).every(isCount);
+}
+
+function isValidStatistics(statistics) {
+    return isPlainObject(statistics) && Object.entries(statistics).every(([setup, stats]) => {
+        if (!isValidSetup(setup) || !isPlainObject(stats)) return false;
+        return isValidCountMap(stats.rolls)
+            && ['dice', 'totals'].every(type =>
+                isPlainObject(stats[type]) && Object.values(stats[type]).every(isValidCountMap));
+    });
+}
+
+// Restore saved data; any invalid part means everything falls back to defaults
+function loadData() {
+    const data = storageGetJSON(DATA_KEY, null);
+    if (!isPlainObject(data) || data.version !== DATA_VERSION
+        || !isValidSettings(data.settings) || !isValidHistory(data.history) || !isValidStatistics(data.statistics)) {
+        return;
+    }
+
+    const s = data.settings;
+    state.diceCount = s.diceCount;
+    state.diceType = s.diceType;
+    state.rngMode = s.rngMode;
+    state.displayMode = s.displayMode;
+    state.multiplayerEnabled = s.multiplayerEnabled;
+    state.playerCount = s.playerCount;
+    state.currentPlayer = s.currentPlayer;
+    state.muted = s.muted;
+    state.history = data.history;
+    state.statistics = data.statistics;
+}
+
+// Make the controls reflect the current state
+function syncControls() {
+    elements.diceCount.value = state.diceCount;
+    elements.diceCountValue.textContent = state.diceCount;
+    elements.diceType.value = state.diceType;
+
+    if (state.rngMode === 'balanced') {
+        setActiveToggle(elements.balancedMode, elements.randomMode);
+    } else {
+        setActiveToggle(elements.randomMode, elements.balancedMode);
+    }
+    if (state.displayMode === 'individual') {
+        setActiveToggle(elements.individualMode, elements.totalMode);
+    } else {
+        setActiveToggle(elements.totalMode, elements.individualMode);
+    }
+
+    elements.multiplayerToggle.checked = state.multiplayerEnabled;
+    elements.playerControls.classList.toggle('hidden', !state.multiplayerEnabled);
+    elements.playerCount.value = state.playerCount;
+    elements.playerCountValue.textContent = state.playerCount;
+}
+
+// ========================================
 // AUDIO SYNTHESIS
 // ========================================
 
@@ -180,8 +311,21 @@ function initAudio() {
     }
 }
 
+function updateSoundToggle() {
+    const icon = elements.soundToggle.querySelector('.theme-icon');
+    icon.textContent = state.muted ? '🔇' : '🔊';
+    elements.soundToggle.setAttribute('aria-pressed', String(state.muted));
+    elements.soundToggle.setAttribute('aria-label', state.muted ? 'Unmute sound' : 'Mute sound');
+}
+
+function toggleMute() {
+    state.muted = !state.muted;
+    updateSoundToggle();
+    saveData();
+}
+
 function playDiceSound() {
-    if (!audioContext) return;
+    if (state.muted || !audioContext) return;
 
     try {
         if (audioContext.state === 'suspended') {
@@ -283,6 +427,7 @@ function handleRoll() {
     if (state.multiplayerEnabled) {
         advancePlayer();
     }
+    saveData();
 }
 
 function displayResults(results, sum, animate = true) {
@@ -395,6 +540,7 @@ function selectPlayer(index) {
     state.currentPlayer = index;
     renderPlayerList();
     updatePlayerIndicator();
+    saveData();
 }
 
 function advancePlayer() {
@@ -422,6 +568,7 @@ function toggleMultiplayer() {
         elements.playerControls.classList.add('hidden');
         elements.playerIndicator.classList.add('hidden');
     }
+    saveData();
 }
 
 // ========================================
@@ -466,6 +613,8 @@ function updateStatistics(setup, results, sum, playerName) {
     }
 }
 
+let selectedStatsPlayer = 'global';
+
 function showStatistics() {
     updateStatsSetupSelector();
     updateStatsPlayerSelector();
@@ -498,6 +647,10 @@ function updateStatsPlayerSelector() {
             option.textContent = player;
             elements.statsPlayerSelect.appendChild(option);
         });
+        // Keep the previous selection when that option still exists
+        const stillExists = Array.from(elements.statsPlayerSelect.options)
+            .some(option => option.value === selectedStatsPlayer);
+        elements.statsPlayerSelect.value = stillExists ? selectedStatsPlayer : 'global';
     } else {
         elements.playerStatsSelector.classList.add('hidden');
     }
@@ -707,7 +860,7 @@ function addToHistory(setup, results, sum, playerName) {
     
     state.history.unshift(entry);
     
-    if (state.history.length > 50) {
+    if (state.history.length > MAX_HISTORY) {
         state.history.pop();
     }
 }
@@ -815,16 +968,47 @@ function handleModalKeydown(e) {
 // RESET FUNCTION
 // ========================================
 
-function resetSession() {
-    if (confirm('Reset all statistics and history? This cannot be undone.')) {
-        state.history = [];
-        state.statistics = {};
-        state.lastRoll = null;
-        initBalancedDeck();
-        elements.totalDisplay.querySelector('.result-number').textContent = '--';
-        elements.individualDisplay.innerHTML = '';
-        alert('Session reset successfully!');
+const RESET_LABEL = elements.resetBtn.textContent;
+const RESET_CONFIRM_MS = 4000;
+const RESET_STATUS_MS = 3000;
+let resetConfirmTimer = null;
+let resetStatusTimer = null;
+
+function disarmReset() {
+    clearTimeout(resetConfirmTimer);
+    resetConfirmTimer = null;
+    elements.resetBtn.textContent = RESET_LABEL;
+    elements.resetBtn.classList.remove('confirming');
+}
+
+// First click arms the button; a second click within the window performs the reset
+function handleResetClick() {
+    if (resetConfirmTimer === null) {
+        elements.resetBtn.textContent = 'Click again to reset';
+        elements.resetBtn.classList.add('confirming');
+        resetConfirmTimer = setTimeout(disarmReset, RESET_CONFIRM_MS);
+        return;
     }
+    disarmReset();
+    resetSession();
+}
+
+function resetSession() {
+    state.history = [];
+    state.statistics = {};
+    state.lastRoll = null;
+    state.currentPlayer = 0;
+    initBalancedDeck();
+    updatePlayerList();
+    elements.totalDisplay.querySelector('.result-number').textContent = '--';
+    elements.individualDisplay.innerHTML = '';
+    saveData();
+
+    elements.resetStatus.textContent = 'Session reset';
+    clearTimeout(resetStatusTimer);
+    resetStatusTimer = setTimeout(() => {
+        elements.resetStatus.textContent = '';
+    }, RESET_STATUS_MS);
 }
 
 // ========================================
@@ -832,9 +1016,10 @@ function resetSession() {
 // ========================================
 
 function setupEventListeners() {
-    // Theme
+    // Theme and sound
     elements.themeToggle.addEventListener('click', toggleTheme);
-    
+    elements.soundToggle.addEventListener('click', toggleMute);
+
     // Dice configuration
     elements.diceCount.addEventListener('input', () => {
         state.diceCount = parseInt(elements.diceCount.value);
@@ -842,32 +1027,37 @@ function setupEventListeners() {
         if (state.rngMode === 'balanced') {
             initBalancedDeck();
         }
+        saveData();
     });
-    
+
     elements.diceType.addEventListener('change', () => {
         state.diceType = parseInt(elements.diceType.value);
         if (state.rngMode === 'balanced') {
             initBalancedDeck();
         }
+        saveData();
     });
-    
+
     // Display modes
     elements.totalMode.addEventListener('click', () => {
         state.displayMode = 'total';
         setActiveToggle(elements.totalMode, elements.individualMode);
         refreshDisplay();
+        saveData();
     });
 
     elements.individualMode.addEventListener('click', () => {
         state.displayMode = 'individual';
         setActiveToggle(elements.individualMode, elements.totalMode);
         refreshDisplay();
+        saveData();
     });
 
     // RNG modes
     elements.randomMode.addEventListener('click', () => {
         state.rngMode = 'random';
         setActiveToggle(elements.randomMode, elements.balancedMode);
+        saveData();
     });
 
     elements.balancedMode.addEventListener('click', () => {
@@ -877,6 +1067,7 @@ function setupEventListeners() {
         if (!wasBalanced) {
             initBalancedDeck();
         }
+        saveData();
     });
     
     // Roll button
@@ -889,12 +1080,13 @@ function setupEventListeners() {
         state.playerCount = parseInt(elements.playerCount.value);
         elements.playerCountValue.textContent = state.playerCount;
         updatePlayerList();
+        saveData();
     });
-    
+
     // Actions
     elements.statsBtn.addEventListener('click', showStatistics);
     elements.historyBtn.addEventListener('click', showHistory);
-    elements.resetBtn.addEventListener('click', resetSession);
+    elements.resetBtn.addEventListener('click', handleResetClick);
     
     // Statistics modal
     elements.closeStatsModal.addEventListener('click', () => {
@@ -912,7 +1104,10 @@ function setupEventListeners() {
     });
     
     elements.statsSetupSelect.addEventListener('change', renderStatistics);
-    elements.statsPlayerSelect.addEventListener('change', renderStatistics);
+    elements.statsPlayerSelect.addEventListener('change', () => {
+        selectedStatsPlayer = elements.statsPlayerSelect.value;
+        renderStatistics();
+    });
     
     // History modal
     elements.closeHistoryModal.addEventListener('click', () => {
@@ -934,6 +1129,22 @@ function setupEventListeners() {
 
     // Escape to close and Tab trapping for the open modal
     document.addEventListener('keydown', handleModalKeydown);
+
+    // Space to roll
+    document.addEventListener('keydown', handleRollShortcut);
+}
+
+// Space rolls unless a modal is open or focus is on an interactive element
+function handleRollShortcut(e) {
+    if (e.key !== ' ' || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+    if (activeModal) return;
+    const target = e.target;
+    if (target && target.nodeType === 1) {
+        const tag = target.tagName;
+        if (['INPUT', 'SELECT', 'TEXTAREA', 'BUTTON'].includes(tag) || target.isContentEditable) return;
+    }
+    e.preventDefault();
+    handleRoll();
 }
 
 // Mark one toggle button active and keep aria-pressed in sync
