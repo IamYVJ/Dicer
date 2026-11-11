@@ -14,7 +14,8 @@ const state = {
     players: [],
     history: [],
     statistics: {},
-    balancedDecks: []
+    balancedDecks: [],
+    lastRoll: null
 };
 
 // ========================================
@@ -192,6 +193,7 @@ function handleRoll() {
     const setup = getSetup();
     updateStatistics(setup, results, sum, playerName);
     addToHistory(setup, results, sum, playerName);
+    state.lastRoll = { results, sum };
     displayResults(results, sum);
     
     if (state.multiplayerEnabled) {
@@ -199,15 +201,40 @@ function handleRoll() {
     }
 }
 
-function displayResults(results, sum) {
+function displayResults(results, sum, animate = true) {
     if (state.displayMode === 'total') {
         elements.totalDisplay.classList.remove('hidden');
         elements.individualDisplay.classList.add('hidden');
-        elements.totalDisplay.querySelector('.result-number').textContent = sum;
+        const numberEl = elements.totalDisplay.querySelector('.result-number');
+        numberEl.textContent = sum;
+        if (animate) {
+            replayAnimation(numberEl);
+        }
     } else {
         elements.totalDisplay.classList.add('hidden');
         elements.individualDisplay.classList.remove('hidden');
         renderIndividualDice(results);
+    }
+}
+
+// Restart the CSS animation so repeated identical results still look like a new roll
+function replayAnimation(el) {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        return;
+    }
+    el.style.animation = 'none';
+    void el.offsetWidth;
+    el.style.animation = '';
+}
+
+// Re-render the last roll after the display mode changes
+function refreshDisplay() {
+    if (state.lastRoll) {
+        displayResults(state.lastRoll.results, state.lastRoll.sum, false);
+    } else {
+        const showTotal = state.displayMode === 'total';
+        elements.totalDisplay.classList.toggle('hidden', !showTotal);
+        elements.individualDisplay.classList.toggle('hidden', showTotal);
     }
 }
 
@@ -626,6 +653,7 @@ function resetSession() {
     if (confirm('Reset all statistics and history? This cannot be undone.')) {
         state.history = [];
         state.statistics = {};
+        state.lastRoll = null;
         initBalancedDeck();
         elements.totalDisplay.querySelector('.result-number').textContent = '--';
         elements.individualDisplay.innerHTML = '';
@@ -662,12 +690,14 @@ function setupEventListeners() {
         state.displayMode = 'total';
         elements.totalMode.classList.add('active');
         elements.individualMode.classList.remove('active');
+        refreshDisplay();
     });
     
     elements.individualMode.addEventListener('click', () => {
         state.displayMode = 'individual';
         elements.individualMode.classList.add('active');
         elements.totalMode.classList.remove('active');
+        refreshDisplay();
     });
     
     // RNG modes

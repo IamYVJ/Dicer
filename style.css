@@ -802,6 +802,14 @@ select:focus {
     }
 }
 
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation: none !important;
+    }
+}
+
 /* ========================================
    UTILITY CLASSES
    ======================================== */
