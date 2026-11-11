@@ -58,7 +58,8 @@ const elements = {
     totalRolls: document.getElementById('totalRolls'),
     avgRoll: document.getElementById('avgRoll'),
     statsChart: document.getElementById('statsChart'),
-    historyList: document.getElementById('historyList')
+    historyList: document.getElementById('historyList'),
+    rollAnnouncer: document.getElementById('rollAnnouncer')
 };
 
 // ========================================
@@ -107,6 +108,7 @@ function applyTheme(theme) {
     document.documentElement.setAttribute('data-theme', theme);
     const icon = elements.themeToggle.querySelector('.theme-icon');
     icon.textContent = theme === 'dark' ? '☀️' : '🌙';
+    elements.themeToggle.setAttribute('aria-label', theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme');
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) meta.setAttribute('content', THEME_COLORS[theme]);
 }
@@ -276,7 +278,8 @@ function handleRoll() {
     addToHistory(setup, results, sum, playerName);
     state.lastRoll = { results, sum };
     displayResults(results, sum);
-    
+    announceRoll(setup, results, sum, playerName);
+
     if (state.multiplayerEnabled) {
         advancePlayer();
     }
@@ -296,6 +299,25 @@ function displayResults(results, sum, animate = true) {
         elements.individualDisplay.classList.remove('hidden');
         renderIndividualDice(results);
     }
+}
+
+// Announce the roll to screen readers via the live region
+function announceRoll(setup, results, sum, playerName) {
+    let list;
+    if (results.length === 1) {
+        list = `${results[0]}`;
+    } else {
+        list = `${results.slice(0, -1).join(', ')} and ${results[results.length - 1]}`;
+    }
+    const prefix = playerName ? `${playerName} rolled` : 'Rolled';
+    const text = results.length === 1
+        ? `${prefix} ${setup}: ${list}`
+        : `${prefix} ${setup}: ${list}, total ${sum}`;
+    // Clear first so identical consecutive rolls are still announced
+    elements.rollAnnouncer.textContent = '';
+    setTimeout(() => {
+        elements.rollAnnouncer.textContent = text;
+    }, 50);
 }
 
 // Restart the CSS animation so repeated identical results still look like a new roll
@@ -448,7 +470,7 @@ function showStatistics() {
     updateStatsSetupSelector();
     updateStatsPlayerSelector();
     renderStatistics();
-    elements.statsModal.classList.remove('hidden');
+    openModal(elements.statsModal);
 }
 
 function updateStatsSetupSelector() {
@@ -692,7 +714,7 @@ function addToHistory(setup, results, sum, playerName) {
 
 function showHistory() {
     renderHistory();
-    elements.historyModal.classList.remove('hidden');
+    openModal(elements.historyModal);
 }
 
 function renderHistory() {
@@ -724,6 +746,69 @@ function renderHistory() {
         item.appendChild(details);
         elements.historyList.appendChild(item);
     });
+}
+
+// ========================================
+// MODALS (focus management)
+// ========================================
+
+const FOCUSABLE_SELECTOR = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+let activeModal = null;
+let modalOpener = null;
+
+function openModal(modal) {
+    if (activeModal && activeModal !== modal) {
+        closeModal(activeModal, false);
+    }
+    if (!activeModal) {
+        modalOpener = document.activeElement;
+    }
+    activeModal = modal;
+    modal.classList.remove('hidden');
+    const closeBtn = modal.querySelector('.close-btn');
+    const target = closeBtn || modal.querySelector(FOCUSABLE_SELECTOR);
+    if (target) target.focus();
+}
+
+function closeModal(modal, restoreFocus = true) {
+    modal.classList.add('hidden');
+    if (activeModal === modal) {
+        activeModal = null;
+    }
+    if (restoreFocus && modalOpener && document.contains(modalOpener) && typeof modalOpener.focus === 'function') {
+        modalOpener.focus();
+    }
+    if (restoreFocus) modalOpener = null;
+}
+
+function handleModalKeydown(e) {
+    if (!activeModal) return;
+    if (e.key === 'Escape') {
+        e.preventDefault();
+        closeModal(activeModal);
+        return;
+    }
+    if (e.key !== 'Tab') return;
+
+    const focusable = Array.from(activeModal.querySelectorAll(FOCUSABLE_SELECTOR))
+        .filter(el => el.offsetParent !== null);
+    if (focusable.length === 0) {
+        e.preventDefault();
+        return;
+    }
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const current = document.activeElement;
+    if (!activeModal.contains(current)) {
+        e.preventDefault();
+        first.focus();
+    } else if (e.shiftKey && current === first) {
+        e.preventDefault();
+        last.focus();
+    } else if (!e.shiftKey && current === last) {
+        e.preventDefault();
+        first.focus();
+    }
 }
 
 // ========================================
@@ -769,30 +854,26 @@ function setupEventListeners() {
     // Display modes
     elements.totalMode.addEventListener('click', () => {
         state.displayMode = 'total';
-        elements.totalMode.classList.add('active');
-        elements.individualMode.classList.remove('active');
+        setActiveToggle(elements.totalMode, elements.individualMode);
         refreshDisplay();
     });
-    
+
     elements.individualMode.addEventListener('click', () => {
         state.displayMode = 'individual';
-        elements.individualMode.classList.add('active');
-        elements.totalMode.classList.remove('active');
+        setActiveToggle(elements.individualMode, elements.totalMode);
         refreshDisplay();
     });
-    
+
     // RNG modes
     elements.randomMode.addEventListener('click', () => {
         state.rngMode = 'random';
-        elements.randomMode.classList.add('active');
-        elements.balancedMode.classList.remove('active');
+        setActiveToggle(elements.randomMode, elements.balancedMode);
     });
-    
+
     elements.balancedMode.addEventListener('click', () => {
         const wasBalanced = state.rngMode === 'balanced';
         state.rngMode = 'balanced';
-        elements.balancedMode.classList.add('active');
-        elements.randomMode.classList.remove('active');
+        setActiveToggle(elements.balancedMode, elements.randomMode);
         if (!wasBalanced) {
             initBalancedDeck();
         }
@@ -817,18 +898,16 @@ function setupEventListeners() {
     
     // Statistics modal
     elements.closeStatsModal.addEventListener('click', () => {
-        elements.statsModal.classList.add('hidden');
+        closeModal(elements.statsModal);
     });
-    
+
     elements.diceStatsBtn.addEventListener('click', () => {
-        elements.diceStatsBtn.classList.add('active');
-        elements.totalStatsBtn.classList.remove('active');
+        setActiveToggle(elements.diceStatsBtn, elements.totalStatsBtn);
         renderStatistics();
     });
-    
+
     elements.totalStatsBtn.addEventListener('click', () => {
-        elements.totalStatsBtn.classList.add('active');
-        elements.diceStatsBtn.classList.remove('active');
+        setActiveToggle(elements.totalStatsBtn, elements.diceStatsBtn);
         renderStatistics();
     });
     
@@ -837,21 +916,32 @@ function setupEventListeners() {
     
     // History modal
     elements.closeHistoryModal.addEventListener('click', () => {
-        elements.historyModal.classList.add('hidden');
+        closeModal(elements.historyModal);
     });
-    
+
     // Close modals on backdrop click
     elements.statsModal.addEventListener('click', (e) => {
         if (e.target === elements.statsModal) {
-            elements.statsModal.classList.add('hidden');
+            closeModal(elements.statsModal);
         }
     });
-    
+
     elements.historyModal.addEventListener('click', (e) => {
         if (e.target === elements.historyModal) {
-            elements.historyModal.classList.add('hidden');
+            closeModal(elements.historyModal);
         }
     });
+
+    // Escape to close and Tab trapping for the open modal
+    document.addEventListener('keydown', handleModalKeydown);
+}
+
+// Mark one toggle button active and keep aria-pressed in sync
+function setActiveToggle(activeBtn, inactiveBtn) {
+    activeBtn.classList.add('active');
+    activeBtn.setAttribute('aria-pressed', 'true');
+    inactiveBtn.classList.remove('active');
+    inactiveBtn.setAttribute('aria-pressed', 'false');
 }
 
 // ========================================

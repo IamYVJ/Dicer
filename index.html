@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="Dicer - Professional dice roller with multiplayer, statistics, and balanced RNG">
     <meta name="theme-color" content="#6366f1">
     <meta name="apple-mobile-web-app-capable" content="yes">
@@ -24,14 +24,14 @@
 <body>
     <div class="app-container">
         <!-- Theme Toggle (Fixed Position) -->
-        <button id="themeToggle" class="theme-toggle" aria-label="Toggle theme">
-            <span class="theme-icon">🌙</span>
+        <button id="themeToggle" class="theme-toggle" aria-label="Switch to dark theme">
+            <span class="theme-icon" aria-hidden="true">🌙</span>
         </button>
 
         <!-- Main Content Area -->
         <main class="main-content">
             <header class="app-header">
-                <h1 class="app-title">🎲 Dicer</h1>
+                <h1 class="app-title"><span aria-hidden="true">🎲 </span>Dicer</h1>
             </header>
 
             <!-- Player Indicator (when multiplayer enabled) -->
@@ -53,9 +53,12 @@
                 <span class="roll-text">Roll Dice</span>
             </button>
 
+            <!-- Screen reader announcement for each roll -->
+            <div id="rollAnnouncer" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
             <!-- Scroll Indicator -->
             <div class="scroll-indicator">
-                <span>⌄</span>
+                <span aria-hidden="true">⌄</span>
                 <p>Scroll for controls</p>
             </div>
         </main>
@@ -98,18 +101,18 @@
                     <h3 class="panel-title">Modes</h3>
                     
                     <div class="control-group">
-                        <label>Display Mode</label>
-                        <div class="toggle-group">
-                            <button id="totalMode" class="toggle-btn active">Total</button>
-                            <button id="individualMode" class="toggle-btn">Individual</button>
+                        <div id="displayModeLabel" class="control-label">Display Mode</div>
+                        <div class="toggle-group" role="group" aria-labelledby="displayModeLabel">
+                            <button id="totalMode" class="toggle-btn active" aria-pressed="true">Total</button>
+                            <button id="individualMode" class="toggle-btn" aria-pressed="false">Individual</button>
                         </div>
                     </div>
 
                     <div class="control-group">
-                        <label>RNG Mode</label>
-                        <div class="toggle-group">
-                            <button id="randomMode" class="toggle-btn active">Random</button>
-                            <button id="balancedMode" class="toggle-btn">Balanced</button>
+                        <div id="rngModeLabel" class="control-label">RNG Mode</div>
+                        <div class="toggle-group" role="group" aria-labelledby="rngModeLabel">
+                            <button id="randomMode" class="toggle-btn active" aria-pressed="true">Random</button>
+                            <button id="balancedMode" class="toggle-btn" aria-pressed="false">Balanced</button>
                         </div>
                     </div>
                 </div>
@@ -151,16 +154,16 @@
         </section>
 
         <!-- Statistics Modal -->
-        <div id="statsModal" class="modal hidden">
+        <div id="statsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="statsModalTitle">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h2>📊 Statistics</h2>
-                    <button id="closeStatsModal" class="close-btn">&times;</button>
+                    <h2 id="statsModalTitle">📊 Statistics</h2>
+                    <button id="closeStatsModal" class="close-btn" aria-label="Close">&times;</button>
                 </div>
                 <div class="modal-body">
-                    <div class="stats-toggle">
-                        <button id="diceStatsBtn" class="stats-toggle-btn active">Dice Statistics</button>
-                        <button id="totalStatsBtn" class="stats-toggle-btn">Total Statistics</button>
+                    <div class="stats-toggle" role="group" aria-label="Statistics type">
+                        <button id="diceStatsBtn" class="stats-toggle-btn active" aria-pressed="true">Dice Statistics</button>
+                        <button id="totalStatsBtn" class="stats-toggle-btn" aria-pressed="false">Total Statistics</button>
                     </div>
 
                     <div class="player-stats-selector">
@@ -185,11 +188,11 @@
         </div>
 
         <!-- History Modal -->
-        <div id="historyModal" class="modal hidden">
+        <div id="historyModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="historyModalTitle">
             <div class="modal-content">
                 <div class="modal-header">
-                    <h2>📜 Roll History</h2>
-                    <button id="closeHistoryModal" class="close-btn">&times;</button>
+                    <h2 id="historyModalTitle">📜 Roll History</h2>
+                    <button id="closeHistoryModal" class="close-btn" aria-label="Close">&times;</button>
                 </div>
                 <div class="modal-body">
                     <div id="historyList" class="history-list"></div>
