@@ -1178,7 +1178,52 @@ function setActiveToggle(activeBtn, inactiveBtn) {
 }
 
 // ========================================
+// VISITOR COUNTER
+// ========================================
+
+function showVisitorCount() {
+    const box = document.querySelector('.visitor-counter');
+    const out = document.getElementById('visitor-count');
+    if (!box || !out) return;
+
+    // Derive the host from the beacon tag so the site code lives in exactly one place
+    const tag = document.querySelector('script[data-goatcounter]');
+    const endpoint = tag && tag.dataset.goatcounter;
+    if (!endpoint) return;
+
+    // Per-path, not /counter/TOTAL.json: the GoatCounter site is shared across projects,
+    // so TOTAL would report other projects' traffic as this one's. Pathname only, without
+    // location.search, so visitors arriving with tracking params still see the clean
+    // path's count. A trailing index.html is stripped so /Dicer/index.html shows the same
+    // count as /Dicer/ (no client-side routing here, so the pathname never changes).
+    const path = window.location.pathname.replace(/index\.html$/, '');
+
+    // Fixed all-time start date that predates the first pageview. It also gives the
+    // response its own cache key, sidestepping a 404 GoatCounter cached before any
+    // data existed. Never a relative period such as 'week' or 'year'.
+    const START = '2026-01-01';
+
+    fetch(`${endpoint.replace(/\/count$/, '')}/counter/${encodeURIComponent(path)}.json?start=${START}`)
+        .then((res) => (res.ok ? res.json() : Promise.reject(new Error('bad status'))))
+        .then((data) => {
+            // count arrives pre-formatted with thousands separators, so render as-is
+            if (data && data.count != null) {
+                out.textContent = String(data.count);
+                box.hidden = false;
+            }
+        })
+        .catch(() => { /* purely decorative: stay hidden on every failure */ });
+}
+
+// ========================================
 // INITIALIZE APP
 // ========================================
 
 init();
+
+// The beacon tag comes after this script in the HTML, so wait until it has been parsed
+if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', showVisitorCount);
+} else {
+    showVisitorCount();
+}

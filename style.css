@@ -801,6 +801,12 @@ a:focus-visible {
     text-decoration: underline;
 }
 
+/* No display property here: it would override the hidden attribute */
+.app-footer .visitor-counter {
+    font-size: 0.75rem;
+    color: var(--text-tertiary);
+}
+
 /* ========================================
    ANIMATIONS - MINIMAL & LIGHTWEIGHT
    ======================================== */
